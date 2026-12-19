@@ -9,3 +9,4 @@ NotificationService/Info.plist
 NotificationService/NotificationService.entitlements
 Widgets/LayerPalWidgets.entitlements
 Config/Local.xcconfig
+*.ipa
