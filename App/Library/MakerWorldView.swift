@@ -3,6 +3,7 @@ import UIKit
 
 /// Loads a MakerWorld CDN image through Bambuddy's proxy (GET /makerworld/thumbnail, no auth needed).
 private struct MWImage: View {
+    @Environment(\.api) private var api
     let cdnURL: String?
     @State private var image: UIImage?
 
@@ -18,7 +19,7 @@ private struct MWImage: View {
         .clipped()
         .task(id: cdnURL) {
             image = nil
-            guard let cdnURL, let url = APIClient.shared.makerWorldImageURL(cdnURL),
+            guard let cdnURL, let url = api.makerWorldImageURL(cdnURL),
                   let (data, response) = try? await URLSession.shared.data(from: url),
                   (response as? HTTPURLResponse)?.statusCode == 200 else { return }
             image = UIImage(data: data)
@@ -30,6 +31,7 @@ private struct MWImage: View {
 /// Paste a MakerWorld link, look up the model and its plates, import one into the library.
 /// Resolve needs makerworld:view; import needs makerworld:import and a Bambu Cloud sign-in on the server.
 struct MakerWorldView: View {
+    @Environment(\.api) private var api
     let tree: [LibFolderNode]
     var canImport = true
 
@@ -189,8 +191,8 @@ struct MakerWorldView: View {
     // MARK: Actions
 
     private func loadAux() async {
-        status = try? await APIClient.shared.makerWorldStatus()
-        recent = (try? await APIClient.shared.makerWorldRecent()) ?? []
+        status = try? await api.makerWorldStatus()
+        recent = (try? await api.makerWorldRecent()) ?? []
     }
 
     private func resolve() {
@@ -202,7 +204,7 @@ struct MakerWorldView: View {
         Task {
             defer { resolving = false }
             do {
-                resolved = try await APIClient.shared.makerWorldResolve(url: text)
+                resolved = try await api.makerWorldResolve(url: text)
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
             } catch {
                 resolved = nil
@@ -219,12 +221,12 @@ struct MakerWorldView: View {
         Task {
             defer { importingId = nil }
             do {
-                let result = try await APIClient.shared.makerWorldImport(modelId: modelId, instanceId: plate.instanceId,
+                let result = try await api.makerWorldImport(modelId: modelId, instanceId: plate.instanceId,
                                                                          profileId: plate.profileId, folderId: folderId)
                 UINotificationFeedbackGenerator().notificationOccurred(.success)
                 notice = result.wasExisting ? "\(result.filename) was already in your library." : "Imported \(result.filename)."
-                recent = (try? await APIClient.shared.makerWorldRecent()) ?? recent
-                if let again = try? await APIClient.shared.makerWorldResolve(url: urlText.trimmingCharacters(in: .whitespacesAndNewlines)) {
+                recent = (try? await api.makerWorldRecent()) ?? recent
+                if let again = try? await api.makerWorldResolve(url: urlText.trimmingCharacters(in: .whitespacesAndNewlines)) {
                     resolved = again
                 }
             } catch {
