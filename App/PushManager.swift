@@ -19,8 +19,14 @@ final class PushManager: ObservableObject {
     /// Relay checks this phone's Bambuddy every minute for the Lock Screen card.
     @Published private(set) var relayPolling = false
 
+    /// A printer to open: its name, and the key of the server that sent the event (nil from older relays).
+    struct PrinterTarget: Equatable {
+        let name: String
+        var serverKey: String?
+    }
+
     /// Set by notification taps; the UI navigates to that printer.
-    @Published var openPrinterName: String?
+    @Published var openPrinter: PrinterTarget?
 
     private var observedActivities = Set<String>()
     /// When each card was first seen, to tell "token still on its way" from "never getting one".
@@ -185,10 +191,11 @@ final class PushManager: ObservableObject {
         Task { for activity in PrintsActivity.activities { await activity.update(activity.content) } }
     }
 
-    func syncLiveActivity(_ statuses: [(Printer, PrinterStatus)]) {
+    /// `server` is the printer's server key when more than one server is connected (nil otherwise).
+    func syncLiveActivity(_ statuses: [(printer: Printer, server: String?, status: PrinterStatus)]) {
         guard LiveActivityPrefs.enabled else { return }
-        let snapshots = statuses.map { printer, status in
-            (name: printer.name, status: PrinterStatusSnapshot(
+        let snapshots = statuses.map { printer, server, status in
+            (name: printer.name, server: server, status: PrinterStatusSnapshot(
                 phase: FarmState(status) == .error && status.isPrinting ? "error" : status.phase,
                 progress: Int(status.progress ?? 0),
                 remainingMinutes: status.remainingTime ?? 0,
@@ -262,16 +269,16 @@ final class PushManager: ObservableObject {
     func handle(userInfo: [AnyHashable: Any], action: String) {
         let info = userInfo["bambuddy"] as? [String: Any] ?? [:]
         let makerworld = (info["makerworld_url"] as? String).flatMap(URL.init(string:))
-        let printer = info["printer_name"] as? String
+        let printer = (info["printer_name"] as? String).map { PrinterTarget(name: $0, serverKey: info["server_key"] as? String) }
 
         switch action {
         case Self.uploadMakeAction:
             if let makerworld { UIApplication.shared.open(makerworld) }
         case Self.openPrinterAction:
-            openPrinterName = printer
+            openPrinter = printer
         case UNNotificationDefaultActionIdentifier:
             // Tapping the MakerWorld nudge itself goes straight to the model page.
-            if let makerworld { UIApplication.shared.open(makerworld) } else { openPrinterName = printer }
+            if let makerworld { UIApplication.shared.open(makerworld) } else { openPrinter = printer }
         default:
             break
         }

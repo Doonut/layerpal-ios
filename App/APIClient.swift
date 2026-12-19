@@ -120,6 +120,13 @@ struct APIClient {
 
     func status(printerId: Int) async throws -> PrinterStatus { try await get("printers/\(printerId)/status") }
 
+    /// GET /updates/version. Answers without signing in.
+    func publicServerVersion() async throws -> String {
+        struct Version: Decodable { let version: String }
+        let result: Version = try await get("updates/version")
+        return result.version
+    }
+
     func archives(limit: Int = 40) async throws -> [Archive] {
         try await get("archives/", query: [URLQueryItem(name: "limit", value: String(limit))])
     }
