@@ -5,6 +5,7 @@ import SwiftUI
 /// Nothing shows with a single server.
 struct ServerSwitcher: View {
     @EnvironmentObject private var servers: ServerList
+    @State private var adding = false
 
     var body: some View {
         if servers.isMultiServer, let active = servers.active {
@@ -12,6 +13,8 @@ struct ServerSwitcher: View {
                 Picker("Server", selection: Binding(get: { active.id }, set: { servers.setActive($0) })) {
                     ForEach(servers.servers) { Text($0.name).tag($0.id) }
                 }
+                Divider()
+                Button { adding = true } label: { Label("Add a server", systemImage: "plus") }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "server.rack").foregroundStyle(Color.accentTeal)
@@ -26,6 +29,7 @@ struct ServerSwitcher: View {
             .foregroundStyle(.primary)
             .accessibilityLabel("Server, \(active.name)")
             .accessibilityHint("Choose which server's queue, inventory and other screens to show")
+            .sheet(isPresented: $adding) { AddServerSheet() }
         }
     }
 }

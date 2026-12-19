@@ -284,6 +284,21 @@ struct ServerConnectScreen: View {
     }
 }
 
+/// "Add a server" in a sheet, for the farm and the server menu (Settings pushes the same screen).
+struct AddServerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ServerConnectScreen(existing: nil) { _ in
+                dismiss()
+                FarmHub.shared.reconnectAll()
+            }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+    }
+}
+
 /// Connect to a Bambuddy server once. LayerPal signs in, creates its own API key, installs this
 /// phone's notification webhook in that server, then forgets the password.
 struct ServerConnectSections: View {
