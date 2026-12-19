@@ -52,7 +52,6 @@ struct FarmView: View {
                         } else if let only = hub.stores.first {
                             printerSections(for: only)
                         }
-                        AddServerFooter()
                     }
                 }
                 .padding(.horizontal)
@@ -60,6 +59,9 @@ struct FarmView: View {
             }
             .background(Color.bgPrimary)
             .navigationTitle("Farm")
+            .navigationDestination(for: ServerPage.self) { page in
+                ServerDetailView(serverID: page.id, onChanged: { hub.reconnectAll() })
+            }
             .navigationDestination(for: PrinterRef.self) { ref in
                 if let store = hub.store(for: ref) {
                     PrinterDetailView(printerId: ref.printerID).printerScope(store)
@@ -221,48 +223,53 @@ struct FarmView: View {
 
 // MARK: - Server sections
 
+/// A server's page, opened from its heading in the farm.
+private struct ServerPage: Hashable {
+    let id: UUID
+}
+
 /// One server's printers in the merged farm, headed by the server's name and how it's doing.
 /// A server that's down, too old or turning the key down says so here; the others carry on.
+/// The heading opens the server's page.
 private struct ServerFarmSection<Content: View>: View {
     @ObservedObject var store: FarmStore
+    @EnvironmentObject private var servers: ServerList
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "server.rack").font(.subheadline).foregroundStyle(Color.textMuted)
-                Text(store.server?.name ?? "Server").font(.title3.weight(.semibold))
-                Spacer()
-                if !store.connection.isBlocked, !store.activePrinters.isEmpty {
-                    Text("\(store.activePrinters.count)").font(.subheadline.monospacedDigit()).foregroundStyle(Color.textMuted)
-                }
+            if let id = store.serverID {
+                NavigationLink(value: ServerPage(id: id)) { heading }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        if servers.active?.id != id {
+                            Button { servers.setActive(id) } label: {
+                                Label("Show in queue, inventory and more", systemImage: "checkmark.circle")
+                            }
+                        }
+                    }
+            } else {
+                heading
             }
-            .padding(.top, 6)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
             ConnectionBanner().printerScope(store)
             if !store.connection.isBlocked { content }
         }
     }
-}
 
-/// Below the farm: one tap to connect another Bambuddy server (also in Settings).
-private struct AddServerFooter: View {
-    @EnvironmentObject private var hub: FarmHub
-    @State private var adding = false
-
-    var body: some View {
-        Button { adding = true } label: {
-            Label(hub.isMultiServer ? "Add a server" : "Add another Bambuddy server", systemImage: "plus.circle")
-                .font(.subheadline.weight(.medium))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 12)
+    private var heading: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "server.rack").font(.subheadline).foregroundStyle(Color.textMuted)
+            Text(store.server?.name ?? "Server").font(.title3.weight(.semibold)).foregroundStyle(.primary)
+            if !store.connection.isBlocked, !store.activePrinters.isEmpty {
+                Text("\(store.activePrinters.count)").font(.subheadline.monospacedDigit()).foregroundStyle(Color.textMuted)
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.textMuted)
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(Color.accentTeal)
-        .padding(.top, 8)
-        .accessibilityHint("Shows that server's printers here too")
-        .sheet(isPresented: $adding) { AddServerSheet() }
+        .contentShape(Rectangle())
+        .padding(.top, 6)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }
 

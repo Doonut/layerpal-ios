@@ -50,6 +50,8 @@ final class FarmStore: ObservableObject {
     @Published private(set) var statuses: [Int: PrinterStatus] = [:]
     @Published private(set) var permissions: Set<String> = []
     @Published private(set) var authEnabled = true
+    /// The server's Bambuddy version, once it has answered.
+    @Published private(set) var serverVersion: String?
     @Published private(set) var connection: Connection = .connecting
     @Published private(set) var lastUpdated: Date?
 
@@ -141,6 +143,7 @@ final class FarmStore: ObservableObject {
         if versionCheckedAt.map({ Date().timeIntervalSince($0) > 600 }) ?? true || connection.isBlocked {
             if let version = try? await api.publicServerVersion() {
                 versionCheckedAt = Date()
+                serverVersion = version
                 if ServerVersion.isTooOld(version) {
                     connection = .needsUpdate(version: version)
                     printers = []

@@ -51,8 +51,7 @@ struct SettingsView: View {
                 NavigationLink {
                     ServerDetailView(serverID: server.id, onChanged: onSaved)
                 } label: {
-                    ServerRow(server: server, isActive: server.id == servers.active?.id,
-                              showsActive: servers.isMultiServer)
+                    ServerStatusRow(server: server)
                 }
             }
             .onMove { servers.move(fromOffsets: $0, toOffset: $1) }
@@ -147,35 +146,15 @@ struct StatusRow: View {
     }
 }
 
-private struct ServerRow: View {
-    let server: ServerProfile
-    let isActive: Bool
-    let showsActive: Bool
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "server.rack").foregroundStyle(Color.accentTeal).frame(width: 24)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(server.name).font(.body.weight(.medium))
-                Text(server.url.host() ?? server.url.absoluteString).font(.caption).foregroundStyle(Color.textMuted)
-            }
-            Spacer()
-            if showsActive, isActive {
-                Text("Selected").font(.caption.weight(.medium)).foregroundStyle(Color.accentTeal)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(showsActive && isActive ? "Selected" : "")
-    }
-}
-
 // MARK: - One server
 
-/// Name, address, notifications and removal for one server.
+/// One server's page: how it's doing, its printers, its name, notifications, and signing in again or
+/// removing it.
 struct ServerDetailView: View {
     let serverID: UUID
     var onChanged: () -> Void
     @ObservedObject private var servers = ServerList.shared
+    @EnvironmentObject private var hub: FarmHub
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var confirmRemove = false
@@ -187,11 +166,44 @@ struct ServerDetailView: View {
     var body: some View {
         Form {
             if let server {
+                let store = hub.store(serverID)
+                Section {
+                    LabeledContent("Status") {
+                        HStack(spacing: 6) {
+                            Circle().fill(store?.statusColor ?? .gray).frame(width: 8, height: 8)
+                            Text(store?.statusLine ?? "Connecting…")
+                        }
+                    }
+                    if let version = store?.serverVersion { LabeledContent("Bambuddy", value: version) }
+                    LabeledContent("Address", value: server.url.host() ?? server.url.absoluteString)
+                }
+
+                if let store, !store.activePrinters.isEmpty {
+                    Section {
+                        ForEach(store.activePrinters) { printer in
+                            NavigationLink {
+                                PrinterDetailView(printerId: printer.id).printerScope(store)
+                            } label: {
+                                let state = store.state(printer.id)
+                                HStack(spacing: 10) {
+                                    Circle().fill(state.color).frame(width: 8, height: 8)
+                                    Text(printer.name)
+                                    Spacer()
+                                    Text(state.label).font(.caption).foregroundStyle(Color.textMuted)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Printers")
+                    }
+                }
+
                 Section {
                     TextField("Name", text: $name)
                         .submitLabel(.done)
                         .onSubmit { servers.rename(serverID, to: name) }
-                    LabeledContent("Address", value: server.url.host() ?? server.url.absoluteString)
+                } header: {
+                    Text("Name")
                 } footer: {
                     Text("The name shows on this server's printers in the farm.")
                 }
