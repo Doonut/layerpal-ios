@@ -29,11 +29,12 @@ struct MoreView: View {
                     ForEach(servers.servers) { server in
                         NavigationLink(value: MoreRoute.server(server.id)) { ServerStatusRow(server: server) }
                     }
+                    .onMove { servers.move(fromOffsets: $0, toOffset: $1) }
                     NavigationLink(value: MoreRoute.addServer) {
                         Label("Add a server", systemImage: "plus.circle").foregroundStyle(Color.accentTeal)
                     }
                 } header: {
-                    Text("Servers")
+                    ServersHeader()
                 }
                 ForEach(MoreItem.Group.allCases, id: \.self) { group in
                     Section {

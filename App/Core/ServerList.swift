@@ -55,6 +55,12 @@ final class ServerList: ObservableObject {
         reload()
     }
 
+    /// Moves one server up (-1) or down (+1). The farm and every server list follow this order.
+    func move(_ id: UUID, by offset: Int) {
+        guard let index = servers.firstIndex(where: { $0.id == id }), servers.indices.contains(index + offset) else { return }
+        move(fromOffsets: IndexSet(integer: index), toOffset: offset > 0 ? index + offset + 1 : index + offset)
+    }
+
     func remove(_ id: UUID) {
         store.remove(id)
         Task { await MediaTokenCache.shared.forget(id) }
