@@ -35,6 +35,7 @@ struct SettingsView: View {
         .farmBackground()
         .navigationTitle("Settings")
         .scrollDismissesKeyboard(.interactively)
+        .keyboardDoneButton(servers.servers.isEmpty)
         .navigationDestination(isPresented: $adding) {
             ServerConnectScreen(existing: nil) { _ in
                 adding = false
@@ -293,6 +294,24 @@ struct ServerConnectScreen: View {
         .navigationTitle(existing == nil ? "Add a server" : "Sign in again")
         .navigationBarTitleDisplayMode(.inline)
         .scrollDismissesKeyboard(.interactively)
+        .keyboardDoneButton()
+    }
+}
+
+extension View {
+    /// A Done button above the keyboard. Goes on the whole Form: a Form copies modifiers on a Group
+    /// or Section onto each row, and every copy adds another Done button.
+    func keyboardDoneButton(_ shown: Bool = true) -> some View {
+        toolbar {
+            if shown {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") {
+                        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -414,12 +433,6 @@ struct ServerConnectSections: View {
             guard !loaded else { return }
             loaded = true
             url = existing?.url.absoluteString ?? ""
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") { focus = nil }
-            }
         }
     }
 
