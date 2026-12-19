@@ -132,10 +132,13 @@ final class FarmHub: ObservableObject {
 
     /// Finds a printer by name, preferring `serverKey`'s server, then the active one (notification taps).
     func find(name: String, serverKey: String?) -> Item? {
-        let matches = items.filter { $0.printer.name == name }
+        Self.pick(items.filter { $0.printer.name == name }, serverKey: serverKey, activeID: ServerStore.current.active?.id)
+    }
+
+    /// Among printers with the same name: the sending server's, else the active server's, else the first.
+    nonisolated static func pick(_ matches: [Item], serverKey: String?, activeID: UUID?) -> Item? {
         if let serverKey, let exact = matches.first(where: { $0.server.key == serverKey.lowercased() }) { return exact }
-        let active = ServerStore.current.active?.id
-        return matches.first { $0.server.id == active } ?? matches.first
+        return matches.first { $0.server.id == activeID } ?? matches.first
     }
 
     // MARK: Live Activity

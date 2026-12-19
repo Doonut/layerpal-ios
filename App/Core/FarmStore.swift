@@ -185,7 +185,8 @@ final class FarmStore: ObservableObject {
     private func socketLoop() async {
         var backoff: UInt64 = 2
         while !Task.isCancelled {
-            connection = .connecting
+            // An unreachable server stays reported as offline until it answers again.
+            if case .offline = connection {} else { connection = .connecting }
             do {
                 try await runSocket()
                 backoff = 2
@@ -240,7 +241,7 @@ final class FarmStore: ObservableObject {
 
     private func startPolling() {
         guard pollTask == nil else { return }
-        connection = .polling
+        if case .offline = connection {} else { connection = .polling }
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.refresh()
