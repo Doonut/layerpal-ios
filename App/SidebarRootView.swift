@@ -84,8 +84,14 @@ struct SidebarRootView: View {
                 await badges.load()
             }
             #if DEBUG
-            // Simulator screenshots: `-sidebar hidden` shows the detail at full width.
-            .onAppear { if UserDefaults.standard.string(forKey: "sidebar") == "hidden" { columns = .detailOnly } }
+            // Simulator screenshots: `-sidebar hidden` shows the detail at full width, `-sidebar shown` the sidebar too.
+            .onAppear {
+                switch UserDefaults.standard.string(forKey: "sidebar") {
+                case "hidden": columns = .detailOnly
+                case "shown": columns = .all
+                default: break
+                }
+            }
             #endif
         } detail: {
             detail
