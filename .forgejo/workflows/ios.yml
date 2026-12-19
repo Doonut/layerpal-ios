@@ -1,0 +1,49 @@
+# MANUAL ONLY. Runs on the shared Mac mini runner (label macos-latest), one app at a time.
+# Runs only with the repo variables APPLE_CI_ENABLED=true and MAC_MINI_ACTIVE_APP=layerpal-ios,
+# and the "authorized" input set to true. Unsigned simulator build and unit tests; the signed ad hoc
+# build is made outside CI. Fork-only; not part of the app.
+name: Simulator tests
+on:
+  workflow_dispatch:
+    inputs:
+      authorized:
+        description: "Owner has authorized this app on the Mac mini"
+        required: true
+        default: "false"
+concurrency:
+  group: layerpal-apple
+  cancel-in-progress: false
+jobs:
+  test:
+    if: ${{ github.ref == 'refs/heads/main' && github.event.inputs.authorized == 'true' && vars.APPLE_CI_ENABLED == 'true' && vars.MAC_MINI_ACTIVE_APP == 'layerpal-ios' }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: ${{ vars.APPLE_DEVELOPER_DIR }}
+      IOS_SIMULATOR_DESTINATION: ${{ vars.IOS_SIMULATOR_DESTINATION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Put Homebrew tools (XcodeGen) on PATH
+        # The runner's non-interactive shell does not include /opt/homebrew/bin.
+        run: echo "/opt/homebrew/bin" >> "$GITHUB_PATH"
+      - name: Generate the project
+        run: xcodegen generate --spec project.yml
+      - name: Build and test (unsigned, simulator)
+        run: |
+          mkdir -p build/ci-artifacts
+          xcodebuild -project LayerPal.xcodeproj -scheme LayerPal -configuration Debug \
+            -destination "$IOS_SIMULATOR_DESTINATION" -derivedDataPath build/DerivedData-test \
+            -resultBundlePath build/ci-artifacts/tests.xcresult CODE_SIGNING_ALLOWED=NO test \
+            > build/ci-artifacts/test.log 2>&1 || { grep -E 'error:|failed' build/ci-artifacts/test.log | head -40; exit 1; }
+          grep -E 'Executed [0-9]+ tests' build/ci-artifacts/test.log | tail -1
+      - name: Keep the test results
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: layerpal-tests
+          path: build/ci-artifacts
+          retention-days: 7
+          if-no-files-found: warn
