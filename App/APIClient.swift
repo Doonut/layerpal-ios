@@ -197,6 +197,17 @@ struct APIClient {
         return result.key
     }
 
+    /// Lists a server's printers with a key that isn't saved yet (checks a new connection).
+    func verifyAccess(server: URL, apiKey: String?) async throws -> [Printer] {
+        var request = URLRequest(url: server.appending(path: "api/v1/printers/"), timeoutInterval: 30)
+        if let apiKey, !apiKey.isEmpty { request.setValue(apiKey, forHTTPHeaderField: "X-API-Key") }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200 ..< 300).contains(code) else { throw APIError.http(code, String(decoding: data, as: UTF8.self)) }
+        if data.isEmpty { throw APIError.emptyResponse }
+        return try jsonDecoder.decode([Printer].self, from: data)
+    }
+
     struct Provider: Decodable {
         let id: Int
         let name: String?
@@ -249,6 +260,19 @@ struct APIClient {
         let created: Created = try await send("notifications/", body: Create(name: "LayerPal – \(deviceName)", config: config),
                                               bearer: bearer, server: server)
         return created.id
+    }
+}
+
+extension APIClient {
+    /// Deletes this phone's webhook from this server. Used when removing a server; the app's key
+    /// may not be allowed to, so callers treat failure as "delete it in Bambuddy yourself".
+    func removeWebhook(webhookURL: URL, deviceName: String) async throws {
+        let existing: [Provider] = try await get("notifications/")
+        let ownName = "LayerPal – \(deviceName)"
+        for provider in existing where provider.providerType == "webhook"
+            && (provider.webhookURL == webhookURL.absoluteString || provider.name == ownName) {
+            _ = try await request("notifications/\(provider.id)", method: "DELETE")
+        }
     }
 }
 

@@ -62,10 +62,21 @@ struct RelayClient {
         _ = try await post("v1/activity", ["relay_token": relayToken, "push_token": pushToken])
     }
 
-    /// Hands the relay a read-only Bambuddy key so it can keep the Lock Screen card current.
-    func setPollCredentials(server: URL, apiKey: String) async throws {
+    /// Hands the relay a read-only key for one server so it can keep the Lock Screen card current.
+    func setPollCredentials(for profile: ServerProfile, apiKey: String) async throws {
         guard let relayToken = ServerConfig.relayToken else { return }
-        _ = try await post("v1/poll-credentials", ["relay_token": relayToken, "server_url": server.absoluteString, "api_key": apiKey])
+        var body: [String: Any?] = [
+            "relay_token": relayToken, "server_url": profile.url.absoluteString, "api_key": apiKey, "server_key": profile.key,
+        ]
+        // The single-server app's webhook has no server in its URL; its events belong to this server.
+        if ServerStore.current.legacyWebhookServerID == profile.id { body["legacy_hook"] = true }
+        _ = try await post("v1/poll-credentials", body)
+    }
+
+    /// Stops the relay checking a server that was removed from the app.
+    func removePollCredentials(for profile: ServerProfile) async throws {
+        guard let relayToken = ServerConfig.relayToken else { return }
+        _ = try await post("v1/poll-credentials", ["relay_token": relayToken, "server_key": profile.key])
     }
 
     /// Sends a test event through the same path Bambuddy uses.

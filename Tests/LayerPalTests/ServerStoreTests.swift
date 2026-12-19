@@ -43,6 +43,7 @@ final class ServerStoreTests: XCTestCase {
         XCTAssertEqual(migrated.name, "farm.example.com")
         XCTAssertEqual(store.apiKey(for: migrated.id), "bb_test_key")
         XCTAssertTrue(store.webhookInstalled(for: migrated))
+        XCTAssertEqual(store.legacyWebhookServerID, migrated.id)
         // The old single-server settings are gone, so this never runs twice.
         XCTAssertNil(keys.items[""])
         XCTAssertNil(defaults.string(forKey: "serverURL"))
@@ -77,6 +78,7 @@ final class ServerStoreTests: XCTestCase {
         defaults.set("https://old.example.com/", forKey: "webhookInstalledFor")
         let migrated = try XCTUnwrap(store.migrateIfNeeded())
         XCTAssertFalse(store.webhookInstalled(for: migrated))
+        XCTAssertNil(store.legacyWebhookServerID)
     }
 
     // MARK: Keys per profile
