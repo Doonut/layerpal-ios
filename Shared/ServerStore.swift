@@ -44,6 +44,7 @@ struct ServerStore {
     static let activeKey = "activeServerID"
     static let webhooksKey = "webhookInstalledForServer"
     static let legacyHookKey = "legacyWebhookServerID"
+    static let relayAdoptKey = "relayAdoptServerID"
     // Single-server settings that the migration reads.
     static let legacyURLKey = "serverURL"
     static let legacyWebhookKey = "webhookInstalledFor"
@@ -143,6 +144,13 @@ struct ServerStore {
         nonmutating set { defaults.set(newValue?.uuidString, forKey: Self.legacyHookKey) }
     }
 
+    /// The server migrated from the single-server app, until the relay has filed that app's poll entry,
+    /// printers and key-less webhook under it.
+    var relayAdoptionServerID: UUID? {
+        get { defaults.string(forKey: Self.relayAdoptKey).flatMap(UUID.init(uuidString:)) }
+        nonmutating set { defaults.set(newValue?.uuidString, forKey: Self.relayAdoptKey) }
+    }
+
     // MARK: Changes
 
     @discardableResult
@@ -163,6 +171,7 @@ struct ServerStore {
         setAPIKey(nil, for: id)
         setWebhookInstalledFor(nil, for: id)
         if legacyWebhookServerID == id { legacyWebhookServerID = nil }
+        if relayAdoptionServerID == id { relayAdoptionServerID = nil }
         if activeID == id { activeID = remaining.first?.id }
     }
 
@@ -196,6 +205,7 @@ struct ServerStore {
         }
         profiles = [profile]
         activeID = profile.id
+        relayAdoptionServerID = profile.id
         if legacyKey != nil { keys.removeLegacyKey() }
         defaults.removeObject(forKey: Self.legacyURLKey)
         defaults.removeObject(forKey: Self.legacyWebhookKey)

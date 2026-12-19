@@ -44,6 +44,8 @@ final class ServerStoreTests: XCTestCase {
         XCTAssertEqual(store.apiKey(for: migrated.id), "bb_test_key")
         XCTAssertTrue(store.webhookInstalled(for: migrated))
         XCTAssertEqual(store.legacyWebhookServerID, migrated.id)
+        // The relay is asked once to file the single-server app's entry under this server.
+        XCTAssertEqual(store.relayAdoptionServerID, migrated.id)
         // The old single-server settings are gone, so this never runs twice.
         XCTAssertNil(keys.items[""])
         XCTAssertNil(defaults.string(forKey: "serverURL"))
@@ -64,6 +66,17 @@ final class ServerStoreTests: XCTestCase {
         XCTAssertNil(store.migrateIfNeeded())
         XCTAssertTrue(store.profiles.isEmpty)
         XCTAssertNil(store.active)
+        XCTAssertNil(store.relayAdoptionServerID)
+    }
+
+    func testRemovingTheMigratedServerForgetsItsRelayState() throws {
+        defaults.set("https://farm.example.com/", forKey: "serverURL")
+        defaults.set("https://farm.example.com/", forKey: "webhookInstalledFor")
+        let migrated = try XCTUnwrap(store.migrateIfNeeded())
+        store.remove(migrated.id)
+        XCTAssertNil(store.legacyWebhookServerID)
+        XCTAssertNil(store.relayAdoptionServerID)
+        XCTAssertNil(store.webhookInstalledFor(migrated.id))
     }
 
     func testServerWithLoginOffMigratesWithoutAKey() throws {
