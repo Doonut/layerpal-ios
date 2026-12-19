@@ -4,7 +4,7 @@ import SwiftUI
 struct LayerPalApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var push = PushManager.shared
-    @StateObject private var farm = FarmStore.shared
+    @StateObject private var hub = FarmHub.shared
     @StateObject private var servers = ServerList.shared
 
     init() {
@@ -16,7 +16,9 @@ struct LayerPalApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(push)
-                .environmentObject(farm)
+                .environmentObject(hub)
+                // The per-server screens get the active server's store.
+                .environmentObject(hub.activeStore)
                 .environmentObject(servers)
                 .tint(.accentTeal)
         }
@@ -25,7 +27,7 @@ struct LayerPalApp: App {
 
 struct RootView: View {
     @EnvironmentObject private var push: PushManager
-    @EnvironmentObject private var farm: FarmStore
+    @EnvironmentObject private var hub: FarmHub
     @EnvironmentObject private var servers: ServerList
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -55,23 +57,23 @@ struct RootView: View {
                 tab = selection.tab
             }
         }
-        .onChange(of: push.openPrinterName) { _, name in
-            if name != nil { tab = .farm; sidebarSelection = .farm }
+        .onChange(of: push.openPrinter) { _, target in
+            if target != nil { tab = .farm; sidebarSelection = .farm }
         }
+        .onChange(of: servers.servers) { _, _ in hub.sync() }
         .onChange(of: servers.activeID) { _, _ in
-            // Per-server screens and the admin session follow the active server.
+            // The admin session follows the active server (the per-server screens get its store).
             AdminSession.shared.activeServerChanged()
-            farm.restart()
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active: farm.start(); push.collapseCard(); Task { await farm.refresh() }
-            case .background: farm.stop()
+            case .active: hub.start(); push.collapseCard(); Task { await hub.refresh() }
+            case .background: hub.stop()
             default: break
             }
         }
         .onAppear {
-            farm.start()
+            hub.start()
             #if DEBUG
                 // Simulator screenshots: `-startTab queue|prints|more`, `-openPrinter <name>`.
                 switch UserDefaults.standard.string(forKey: "startTab") {
@@ -81,7 +83,7 @@ struct RootView: View {
                 case let screen?: if let item = MoreItem(rawValue: screen) { tab = .more; sidebarSelection = .more(item) }
                 default: break
                 }
-                if let name = UserDefaults.standard.string(forKey: "openPrinter") { push.openPrinterName = name }
+                if let name = UserDefaults.standard.string(forKey: "openPrinter") { push.openPrinter = .init(name: name) }
             #endif
         }
         #if DEBUG
@@ -91,7 +93,7 @@ struct RootView: View {
             NavigationStack {
                 SettingsView(onSaved: {
                     needsSetup = false
-                    farm.restart()
+                    hub.reconnectAll()
                 })
             }
             .readableContentWidth(640)
@@ -103,7 +105,7 @@ struct RootView: View {
             FarmView()
                 .tabItem { Label("Farm", systemImage: "square.grid.2x2.fill") }
                 .tag(Tab.farm)
-                .badge(farm.needsAttention.count)
+                .badge(hub.needsAttentionCount)
             QueueView()
                 .tabItem { Label("Queue", systemImage: "list.number") }
                 .tag(Tab.queue)

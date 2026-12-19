@@ -29,6 +29,7 @@ enum SidebarItem: Hashable {
 struct SidebarRootView: View {
     @Binding var selection: SidebarItem?
     @EnvironmentObject private var farm: FarmStore
+    @EnvironmentObject private var hub: FarmHub
     @ObservedObject private var admin = AdminSession.shared
     @ObservedObject private var badges = MoreBadges.shared
     @State private var columns = NavigationSplitViewVisibility.automatic
@@ -40,7 +41,7 @@ struct SidebarRootView: View {
                     NavigationLink(value: SidebarItem.farm) {
                         IconLabel(title: "Farm", symbol: "square.grid.2x2.fill", tint: .accentTeal)
                     }
-                    .badge(farm.needsAttention.count)
+                    .badge(hub.needsAttentionCount)
                     NavigationLink(value: SidebarItem.queue) {
                         IconLabel(title: "Queue", symbol: "list.number", tint: .accentTeal)
                     }
