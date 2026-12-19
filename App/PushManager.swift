@@ -73,7 +73,8 @@ final class PushManager: ObservableObject {
             relayReady = registration.pushReady
             relayPolling = registration.polling ?? false
             webhookURL = ServerConfig.webhookURL
-            if !relayPolling { await provideReadOnlyKeyIfPossible() }
+            let original = await adoptOriginalServerIfNeeded()
+            await provideReadOnlyKeysIfPossible(polled: registration.polledServers, original: original)
             lastError = registration.pushReady ? nil : "The push relay isn't set up for this build type yet."
             for activity in PrintsActivity.activities {
                 if let token = activity.pushToken { await register(activity: activity, token: token.hexString) }
@@ -94,19 +95,43 @@ final class PushManager: ObservableObject {
         return await syncWithRelay()
     }
 
-    /// The relay needs a read-only key to check Bambuddy. Setup creates a dedicated
-    /// one; for older installs whose app key is itself read-only, reuse that.
-    private func provideReadOnlyKeyIfPossible() async {
-        guard let server = ServerStore.current.active else { return }
-        let farm = FarmStore.shared
-        if farm.authEnabled {
-            guard let key = ServerStore.current.apiKey(for: server.id), !farm.permissions.isEmpty,
-                  !farm.permissions.contains("printers:control"), !farm.permissions.contains("queue:create") else { return }
-            try? await RelayClient.shared.setPollCredentials(for: server, apiKey: key)
-        } else {
-            try? await RelayClient.shared.setPollCredentials(for: server, apiKey: RelayClient.noAuth)
+    /// An upgraded single-server install: once, have the relay file what it holds for this phone under
+    /// the migrated server. Kept for next time only when the relay couldn't be reached. Returns that server.
+    private func adoptOriginalServerIfNeeded() async -> UUID? {
+        let store = ServerStore.current
+        guard let id = store.relayAdoptionServerID else { return nil }
+        guard let profile = store.profile(id) else { store.relayAdoptionServerID = nil; return nil }
+        do {
+            try await RelayClient.shared.adoptOriginalServer(as: profile)
+            store.relayAdoptionServerID = nil
+        } catch APIError.http(let code, _) where code != 0 {
+            // The relay answered (for example without polling set up): nothing to retry.
+            store.relayAdoptionServerID = nil
+        } catch {}
+        return id
+    }
+
+    /// The relay needs a read-only key to check each Bambuddy server. Connecting a server creates a
+    /// dedicated one; for servers the relay doesn't check yet whose app key is itself read-only (older
+    /// installs), or that have login off, hand that over. `polled` is nil from older relays, which only
+    /// say whether they check any server.
+    private func provideReadOnlyKeysIfPossible(polled: [String]?, original: UUID?) async {
+        let store = ServerStore.current
+        if polled == nil, relayPolling { return }
+        // An older relay keeps one server per phone: offer it the selected one, as before.
+        for farm in polled == nil ? [FarmStore.shared] : FarmHub.shared.stores {
+            guard let server = farm.server, !(polled?.contains(server.key) ?? false) else { continue }
+            // The relay already checks the single-server app's server (as "", or under its key once adopted).
+            if polled?.contains("") == true, original == server.id { continue }
+            if farm.authEnabled {
+                guard let key = store.apiKey(for: server.id), !farm.permissions.isEmpty,
+                      !farm.permissions.contains("printers:control"), !farm.permissions.contains("queue:create") else { continue }
+                guard (try? await RelayClient.shared.setPollCredentials(for: server, apiKey: key)) != nil else { continue }
+            } else {
+                guard (try? await RelayClient.shared.setPollCredentials(for: server, apiKey: RelayClient.noAuth)) != nil else { continue }
+            }
+            relayPolling = true
         }
-        relayPolling = true
     }
 
     // MARK: Live Activities (one card for all active prints)

@@ -10,6 +10,9 @@ struct RelayClient {
         let webhookUrl: String
         let pushReady: Bool
         let polling: Bool?
+        /// Keys of the servers the relay checks for this phone ("" is the single-server app's). Older relays
+        /// don't send it.
+        let polledServers: [String]?
     }
 
     /// Sentinel for Bambuddy servers with login turned off.
@@ -71,6 +74,13 @@ struct RelayClient {
         // The single-server app's webhook has no server in its URL; its events belong to this server.
         if ServerStore.current.legacyWebhookServerID == profile.id { body["legacy_hook"] = true }
         _ = try await post("v1/poll-credentials", body)
+    }
+
+    /// Files what the relay holds for the single-server app (its poll entry, printers and key-less webhook)
+    /// under the server that app's settings became, so its events and card rows carry the server.
+    func adoptOriginalServer(as profile: ServerProfile) async throws {
+        guard let relayToken = ServerConfig.relayToken else { return }
+        _ = try await post("v1/poll-credentials", ["relay_token": relayToken, "server_key": profile.key, "adopt_legacy": true])
     }
 
     /// Stops the relay checking a server that was removed from the app.
