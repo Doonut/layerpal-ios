@@ -6,6 +6,11 @@ struct LayerPalApp: App {
     @StateObject private var push = PushManager.shared
     @StateObject private var farm = FarmStore.shared
 
+    init() {
+        // Before anything reads the server settings: a single-server install becomes profile 1.
+        ServerStore.current.migrateIfNeeded()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()

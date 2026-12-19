@@ -19,8 +19,7 @@ struct SettingsView: View {
     @State private var manualKey = ""
     @State private var busy = false
     @State private var message: String?
-    @State private var webhookInstalled = ServerConfig.webhookInstalledFor != nil
-        && ServerConfig.webhookInstalledFor == ServerConfig.serverURL?.absoluteString
+    @State private var webhookInstalled = ServerStore.current.active.map(ServerStore.current.webhookInstalled(for:)) ?? false
     @State private var connected = ServerConfig.serverURL != nil
     @State private var liveActivities = LiveActivityPrefs.enabled
     @FocusState private var focus: Field?
@@ -194,6 +193,17 @@ struct SettingsView: View {
         }
     }
 
+    /// Points the active server at `url`, or adds the first server.
+    private func saveActiveServer(_ url: URL, in store: ServerStore) -> ServerProfile {
+        guard var profile = store.active else { return store.add(name: ServerProfile.defaultName(for: url), url: url) }
+        if profile.url != url {
+            if profile.name == ServerProfile.defaultName(for: profile.url) { profile.name = ServerProfile.defaultName(for: url) }
+            profile.url = url
+            store.update(profile)
+        }
+        return profile
+    }
+
     private func connect() {
         guard let server = normalizedURL else { return }
         focus = nil
@@ -204,9 +214,10 @@ struct SettingsView: View {
             do {
                 var bearer: String?
                 var canInstall = false
+                var key: String?
 
                 if useAPIKey {
-                    ServerConfig.apiKey = manualKey
+                    key = manualKey
                 } else if let pending = twoFA.preAuthToken {
                     bearer = try await APIClient.shared.verifyTwoFactor(server: server, preAuthToken: pending, code: twoFA.trimmedCode,
                                                                         method: twoFA.method.rawValue)
@@ -221,19 +232,20 @@ struct SettingsView: View {
                     }
                     bearer = result.accessToken
                 } else {
-                    ServerConfig.apiKey = nil
                     canInstall = true // login is off; Bambuddy accepts setup calls without auth
                 }
 
                 if let bearer {
-                    ServerConfig.apiKey = try await APIClient.shared.createAppKey(server: server, bearer: bearer,
-                                                                                    deviceName: UIDevice.current.name,
-                                                                                    allowControl: allowControl)
+                    key = try await APIClient.shared.createAppKey(server: server, bearer: bearer,
+                                                                  deviceName: UIDevice.current.name,
+                                                                  allowControl: allowControl)
                     canInstall = true
                 }
                 password = ""
 
-                ServerConfig.serverURL = server
+                let store = ServerStore.current
+                let profile = saveActiveServer(server, in: store)
+                store.setAPIKey(key, for: profile.id)
                 let printers = try await APIClient.shared.printers()
                 onSaved()
 
@@ -245,7 +257,7 @@ struct SettingsView: View {
                 if canInstall {
                     try await APIClient.shared.installWebhook(server: server, bearer: bearer, webhookURL: webhook,
                                                               deviceName: UIDevice.current.name)
-                    ServerConfig.webhookInstalledFor = server.absoluteString
+                    store.setWebhookInstalledFor(server.absoluteString, for: profile.id)
                     webhookInstalled = true
                     connected = true
                     // A separate read-only key lets the relay keep the Lock Screen card current.
