@@ -5,6 +5,7 @@ struct LayerPalApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var push = PushManager.shared
     @StateObject private var farm = FarmStore.shared
+    @StateObject private var servers = ServerList.shared
 
     init() {
         // Before anything reads the server settings: a single-server install becomes profile 1.
@@ -16,6 +17,7 @@ struct LayerPalApp: App {
             RootView()
                 .environmentObject(push)
                 .environmentObject(farm)
+                .environmentObject(servers)
                 .tint(.accentTeal)
         }
     }
@@ -24,6 +26,7 @@ struct LayerPalApp: App {
 struct RootView: View {
     @EnvironmentObject private var push: PushManager
     @EnvironmentObject private var farm: FarmStore
+    @EnvironmentObject private var servers: ServerList
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var tab = Tab.farm
@@ -54,6 +57,11 @@ struct RootView: View {
         }
         .onChange(of: push.openPrinterName) { _, name in
             if name != nil { tab = .farm; sidebarSelection = .farm }
+        }
+        .onChange(of: servers.activeID) { _, _ in
+            // Per-server screens and the admin session follow the active server.
+            AdminSession.shared.activeServerChanged()
+            farm.restart()
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {

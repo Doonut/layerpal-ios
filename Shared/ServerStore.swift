@@ -43,6 +43,7 @@ struct ServerStore {
     static let profilesKey = "servers"
     static let activeKey = "activeServerID"
     static let webhooksKey = "webhookInstalledForServer"
+    static let legacyHookKey = "legacyWebhookServerID"
     // Single-server settings that the migration reads.
     static let legacyURLKey = "serverURL"
     static let legacyWebhookKey = "webhookInstalledFor"
@@ -135,6 +136,13 @@ struct ServerStore {
         webhookInstalledFor(profile.id) == profile.url.absoluteString
     }
 
+    /// The server whose webhook was installed by the single-server app, at the relay URL with no
+    /// server in it. The relay is told so it can file those events under this server.
+    var legacyWebhookServerID: UUID? {
+        get { defaults.string(forKey: Self.legacyHookKey).flatMap(UUID.init(uuidString:)) }
+        nonmutating set { defaults.set(newValue?.uuidString, forKey: Self.legacyHookKey) }
+    }
+
     // MARK: Changes
 
     @discardableResult
@@ -154,6 +162,7 @@ struct ServerStore {
         profiles = remaining
         setAPIKey(nil, for: id)
         setWebhookInstalledFor(nil, for: id)
+        if legacyWebhookServerID == id { legacyWebhookServerID = nil }
         if activeID == id { activeID = remaining.first?.id }
     }
 
@@ -183,6 +192,7 @@ struct ServerStore {
         }
         if let installed = defaults.string(forKey: Self.legacyWebhookKey), installed == legacyURL.absoluteString {
             setWebhookInstalledFor(installed, for: profile.id)
+            legacyWebhookServerID = profile.id
         }
         profiles = [profile]
         activeID = profile.id

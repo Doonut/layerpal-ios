@@ -91,14 +91,14 @@ final class PushManager: ObservableObject {
     /// The relay needs a read-only key to check Bambuddy. Setup creates a dedicated
     /// one; for older installs whose app key is itself read-only, reuse that.
     private func provideReadOnlyKeyIfPossible() async {
-        guard let server = ServerConfig.serverURL else { return }
+        guard let server = ServerStore.current.active else { return }
         let farm = FarmStore.shared
         if farm.authEnabled {
-            guard let key = ServerConfig.apiKey, !farm.permissions.isEmpty,
+            guard let key = ServerStore.current.apiKey(for: server.id), !farm.permissions.isEmpty,
                   !farm.permissions.contains("printers:control"), !farm.permissions.contains("queue:create") else { return }
-            try? await RelayClient.shared.setPollCredentials(server: server, apiKey: key)
+            try? await RelayClient.shared.setPollCredentials(for: server, apiKey: key)
         } else {
-            try? await RelayClient.shared.setPollCredentials(server: server, apiKey: RelayClient.noAuth)
+            try? await RelayClient.shared.setPollCredentials(for: server, apiKey: RelayClient.noAuth)
         }
         relayPolling = true
     }
