@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// What the iPad sidebar can show: the three iPhone tabs, then every More screen.
+/// What the iPad sidebar can show: the three iPhone tabs, the servers, then every More screen.
 enum SidebarItem: Hashable {
     case farm, queue, prints
+    case server(UUID), addServer
     case more(MoreItem)
 
     var tab: RootView.Tab {
@@ -10,7 +11,7 @@ enum SidebarItem: Hashable {
         case .farm: .farm
         case .queue: .queue
         case .prints: .prints
-        case .more: .more
+        case .server, .addServer, .more: .more
         }
     }
 
@@ -50,6 +51,16 @@ struct SidebarRootView: View {
                         IconLabel(title: "Prints", symbol: "clock.arrow.circlepath", tint: .accentTeal)
                     }
                 }
+                Section {
+                    ForEach(servers.servers) { server in
+                        NavigationLink(value: SidebarItem.server(server.id)) { ServerStatusRow(server: server) }
+                    }
+                    NavigationLink(value: SidebarItem.addServer) {
+                        Label("Add a server", systemImage: "plus.circle").foregroundStyle(Color.accentTeal)
+                    }
+                } header: {
+                    Text("Servers")
+                }
                 ForEach(MoreItem.Group.allCases, id: \.self) { group in
                     Section {
                         if group == .admin { AdminSessionRow() }
@@ -81,6 +92,10 @@ struct SidebarRootView: View {
                 .id(DetailID(selection: selection, server: followsServer ? servers.activeID : nil))
                 .serverSwitcherBar(followsServer)
         }
+        // A removed server's page has nothing left to show.
+        .onChange(of: servers.servers) { _, list in
+            if case let .server(id) = selection, !list.contains(where: { $0.id == id }) { selection = .farm }
+        }
     }
 
     private struct DetailID: Hashable {
@@ -91,7 +106,7 @@ struct SidebarRootView: View {
     /// The farm and the camera wall show every server; Settings lists them.
     private var followsServer: Bool {
         switch selection ?? .farm {
-        case .farm: false
+        case .farm, .server, .addServer: false
         case .queue, .prints: true
         case let .more(item): item.followsSelectedServer
         }
@@ -106,6 +121,16 @@ struct SidebarRootView: View {
             QueueView().readableContentWidth(820)
         case .prints:
             NavigationStack { ArchiveListView() }.readableContentWidth(820)
+        case let .server(id):
+            NavigationStack { ServerDetailView(serverID: id, onChanged: { hub.reconnectAll() }) }.readableContentWidth()
+        case .addServer:
+            NavigationStack {
+                ServerConnectScreen(existing: nil) { profile in
+                    selection = .server(profile.id)
+                    hub.reconnectAll()
+                }
+            }
+            .readableContentWidth()
         case .more(.camWall):
             NavigationStack { CamWallView() }
         case let .more(item):
