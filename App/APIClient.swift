@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 enum APIError: LocalizedError {
     case notConfigured
@@ -19,12 +20,39 @@ enum APIError: LocalizedError {
     }
 }
 
+/// Talks to one Bambuddy server.
+///
+/// `APIClient.shared` follows the active server, so the per-server screens (queue, inventory,
+/// library, admin, ...) need no changes. Printer screens use `APIClient(server:)` for the
+/// printer's own server (from the `\.api` environment value), whichever server is active.
 struct APIClient {
     static let shared = APIClient()
 
+    /// nil = the active server, looked up on every call.
+    private let profile: ServerProfile?
+
+    init(server: ServerProfile? = nil) { profile = server }
+
+    /// The server this client talks to right now (with any rename or new address picked up).
+    var server: ServerProfile? {
+        guard let profile else { return ServerStore.current.active }
+        return ServerStore.current.profile(profile.id) ?? profile
+    }
+
+    var baseURL: URL? { server?.url }
+
+    /// Adds this server's API key to a request bound for it.
+    func authorize(_ request: inout URLRequest) {
+        guard let server else { return }
+        ServerStore.current.authorize(&request, for: server)
+    }
+
     func decoder() -> JSONDecoder { jsonDecoder }
 
-    private let jsonDecoder: JSONDecoder = {
+    private var jsonDecoder: JSONDecoder { Self.jsonDecoder }
+    private var encoder: JSONEncoder { Self.encoder }
+
+    private static let jsonDecoder: JSONDecoder = {
         let d = JSONDecoder()
         d.keyDecodingStrategy = .convertFromSnakeCase
         d.dateDecodingStrategy = .custom { decoder in
@@ -43,7 +71,7 @@ struct APIClient {
         return d
     }()
 
-    private let encoder: JSONEncoder = {
+    private static let encoder: JSONEncoder = {
         let e = JSONEncoder()
         e.keyEncodingStrategy = .convertToSnakeCase
         return e
@@ -53,7 +81,7 @@ struct APIClient {
     /// calls use the app's own API key from the keychain.
     func request(_ path: String, method: String = "GET", query: [URLQueryItem] = [], body: Encodable? = nil,
                  bearer: String? = nil, server: URL? = nil) async throws -> Data {
-        guard let base = server ?? ServerConfig.serverURL else { throw APIError.notConfigured }
+        guard let base = server ?? baseURL else { throw APIError.notConfigured }
         var url = base.appending(path: "api/v1/" + path)
         if !query.isEmpty { url.append(queryItems: query) }
         // 30 s: some calls (K-profiles, printer commands) wait on the printer's MQTT reply.
@@ -61,8 +89,9 @@ struct APIClient {
         request.httpMethod = method
         if let bearer {
             request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
-        } else {
-            ServerConfig.authorize(&request)
+        } else if let owner = owner(of: base) {
+            // Only ever send a server its own key (setup calls name a server explicitly).
+            ServerStore.current.authorize(&request, for: owner)
         }
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -95,12 +124,20 @@ struct APIClient {
         try await get("archives/", query: [URLQueryItem(name: "limit", value: String(limit))])
     }
 
+    /// The profile that `base` belongs to: this client's server, or a saved one with that address.
+    private func owner(of base: URL) -> ServerProfile? {
+        if let server, server.url == base { return server }
+        return ServerStore.current.profiles.first { $0.url == base }
+    }
+
     /// Camera / photo / thumbnail URLs need a short-lived stream token.
     func mediaURL(_ path: String, extra: [URLQueryItem] = []) async -> URL? {
-        guard let base = ServerConfig.serverURL else { return nil }
-        var url = base.appending(path: "api/v1/" + path)
+        guard let server else { return nil }
+        var url = server.url.appending(path: "api/v1/" + path)
         if !extra.isEmpty { url.append(queryItems: extra) }
-        if let token = await ServerConfig.streamToken() { url.append(queryItems: [URLQueryItem(name: "token", value: token)]) }
+        if let token = await MediaTokenCache.shared.token(for: server) {
+            url.append(queryItems: [URLQueryItem(name: "token", value: token)])
+        }
         url.append(queryItems: [URLQueryItem(name: "ts", value: String(Int(Date().timeIntervalSince1970)))])
         return url
     }
@@ -223,4 +260,17 @@ struct LooseString: Decodable {
 
 extension Data {
     var hexString: String { map { String(format: "%02x", $0) }.joined() }
+}
+
+/// The API client for the server the surrounding views belong to. Printer screens set it to the
+/// printer's own server; everywhere else it's `APIClient.shared` (the active server).
+private struct APIClientKey: EnvironmentKey {
+    static let defaultValue = APIClient.shared
+}
+
+extension EnvironmentValues {
+    var api: APIClient {
+        get { self[APIClientKey.self] }
+        set { self[APIClientKey.self] = newValue }
+    }
 }
