@@ -1,7 +1,7 @@
 #if DEBUG
     import SwiftUI
 
-    /// Simulator screenshots: `-openScreen camwall|plugs|firmware|locations|projects|stats|inventory|maintenance|activity|library|server`.
+    /// Simulator screenshots: `-openScreen camwall|plugs|firmware|locations|projects|stats|inventory|maintenance|activity|library|server|addserver`.
     struct DebugScreen: Identifiable {
         let id: String
 
@@ -44,6 +44,7 @@
                 case "updates": UpdatesView()
                 case "server":
                     if let id = ServerList.shared.active?.id { ServerDetailView(serverID: id, onChanged: {}) }
+                case "addserver": ServerConnectScreen(existing: nil) { _ in }
                 default: Text("Unknown screen \(id)")
                 }
             }
