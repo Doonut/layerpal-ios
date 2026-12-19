@@ -30,6 +30,7 @@ struct SidebarRootView: View {
     @Binding var selection: SidebarItem?
     @EnvironmentObject private var farm: FarmStore
     @EnvironmentObject private var hub: FarmHub
+    @EnvironmentObject private var servers: ServerList
     @ObservedObject private var admin = AdminSession.shared
     @ObservedObject private var badges = MoreBadges.shared
     @State private var columns = NavigationSplitViewVisibility.automatic
@@ -66,7 +67,7 @@ struct SidebarRootView: View {
             .listStyle(.sidebar)
             .navigationTitle("LayerPal")
             .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 360)
-            .task {
+            .task(id: servers.activeID) {
                 await admin.refreshStatus()
                 await badges.load()
             }
@@ -76,7 +77,23 @@ struct SidebarRootView: View {
             #endif
         } detail: {
             detail
-                .id(selection)
+                // A per-server screen starts over on a server switch, so it never keeps the previous server's data.
+                .id(DetailID(selection: selection, server: followsServer ? servers.activeID : nil))
+                .serverSwitcherBar(followsServer)
+        }
+    }
+
+    private struct DetailID: Hashable {
+        let selection: SidebarItem?
+        let server: UUID?
+    }
+
+    /// The farm and the camera wall show every server; Settings lists them.
+    private var followsServer: Bool {
+        switch selection ?? .farm {
+        case .farm: false
+        case .queue, .prints: true
+        case let .more(item): item.followsSelectedServer
         }
     }
 

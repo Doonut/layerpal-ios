@@ -3,17 +3,19 @@ import SwiftUI
 /// iPhone (compact width) More tab. On iPad the same items live in the sidebar.
 struct MoreView: View {
     @EnvironmentObject private var farm: FarmStore
+    @EnvironmentObject private var servers: ServerList
     @ObservedObject private var admin = AdminSession.shared
     @ObservedObject private var badges = MoreBadges.shared
+    @State private var path: [MoreItem] = []
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 ForEach(MoreItem.Group.allCases, id: \.self) { group in
                     Section {
                         if group == .admin { AdminSessionRow() }
                         ForEach(MoreItem.visible(in: group, farm: farm, admin: admin)) { item in
-                            NavigationLink { item.destination(farm: farm) } label: { MoreItemLabel(item: item) }
+                            NavigationLink(value: item) { MoreItemLabel(item: item) }
                         }
                         if group == .app, let url = ServerConfig.serverURL {
                             OpenBambuddyLink(url: url)
@@ -25,11 +27,16 @@ struct MoreView: View {
             }
             .farmBackground()
             .navigationTitle("More")
+            .navigationDestination(for: MoreItem.self) { $0.destination(farm: farm) }
             .task {
                 await admin.refreshStatus()
                 await badges.load()
             }
         }
+        // A server switch rebuilds the stack: the open section stays, screens pushed inside it close, since
+        // they belong to the previous server.
+        .id(servers.activeID)
+        .serverSwitcherBar(path.last?.followsSelectedServer ?? true)
     }
 }
 

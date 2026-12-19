@@ -106,10 +106,15 @@ struct RootView: View {
                 .tabItem { Label("Farm", systemImage: "square.grid.2x2.fill") }
                 .tag(Tab.farm)
                 .badge(hub.needsAttentionCount)
+            // Per-server tabs start over on a server switch, so no screen keeps the previous server's data.
             QueueView()
+                .id(servers.activeID)
+                .serverSwitcherBar()
                 .tabItem { Label("Queue", systemImage: "list.number") }
                 .tag(Tab.queue)
             NavigationStack { ArchiveListView() }
+                .id(servers.activeID)
+                .serverSwitcherBar()
                 .tabItem { Label("Prints", systemImage: "clock.arrow.circlepath") }
                 .tag(Tab.prints)
             MoreView()
