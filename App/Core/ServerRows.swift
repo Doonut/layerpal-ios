@@ -30,7 +30,7 @@ extension FarmStore {
 }
 
 /// A server in a list: its name, how it's doing, and whether it's the one the queue, inventory and
-/// the other server screens show. Long-press to show it there.
+/// the other server screens show. Long-press to show it there or move it.
 struct ServerStatusRow: View {
     let server: ServerProfile
     @EnvironmentObject private var hub: FarmHub
@@ -58,12 +58,42 @@ struct ServerStatusRow: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityValue(isSelected ? "Selected" : "")
-        .contextMenu {
-            if servers.isMultiServer, !isSelected {
-                Button { servers.setActive(server.id) } label: {
+        .contextMenu { ServerMenuItems(serverID: server.id) }
+    }
+}
+
+/// Long-press actions for a server wherever it's listed: show it on the per-server screens, or move it
+/// up or down (the farm follows the same order).
+struct ServerMenuItems: View {
+    let serverID: UUID
+    @EnvironmentObject private var servers: ServerList
+
+    var body: some View {
+        if servers.isMultiServer, let index = servers.servers.firstIndex(where: { $0.id == serverID }) {
+            if servers.active?.id != serverID {
+                Button { servers.setActive(serverID) } label: {
                     Label("Show in queue, inventory and more", systemImage: "checkmark.circle")
                 }
             }
+            if index > 0 {
+                Button { withAnimation { servers.move(serverID, by: -1) } } label: { Label("Move up", systemImage: "arrow.up") }
+            }
+            if index < servers.servers.count - 1 {
+                Button { withAnimation { servers.move(serverID, by: 1) } } label: { Label("Move down", systemImage: "arrow.down") }
+            }
+        }
+    }
+}
+
+/// "Servers" over a server list, with Edit to drag them into order once there's more than one.
+struct ServersHeader: View {
+    @EnvironmentObject private var servers: ServerList
+
+    var body: some View {
+        HStack {
+            Text("Servers")
+            Spacer()
+            if servers.isMultiServer { EditButton().font(.caption).textCase(nil) }
         }
     }
 }

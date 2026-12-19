@@ -148,6 +148,22 @@ final class ServerStoreTests: XCTestCase {
         XCTAssertEqual(store.profiles.map(\.id), [a.id, b.id, c.id])
     }
 
+    @MainActor
+    func testMovingOneServerUpOrDown() {
+        let list = ServerList(store: store)
+        let a = list.add(name: "A", url: URL(string: "https://a.example.com/")!)
+        let b = list.add(name: "B", url: URL(string: "https://b.example.com/")!)
+        let c = list.add(name: "C", url: URL(string: "https://c.example.com/")!)
+        list.move(a.id, by: 1)
+        XCTAssertEqual(list.servers.map(\.id), [b.id, a.id, c.id])
+        list.move(c.id, by: -1)
+        XCTAssertEqual(list.servers.map(\.id), [b.id, c.id, a.id])
+        list.move(b.id, by: -1)
+        list.move(a.id, by: 1)
+        XCTAssertEqual(list.servers.map(\.id), [b.id, c.id, a.id], "the ends stay put")
+        XCTAssertEqual(store.profiles.map(\.id), [b.id, c.id, a.id], "the order is saved")
+    }
+
     func testMatchingAnAddressPicksTheServerItBelongsTo() {
         let root = store.add(name: "Root", url: URL(string: "https://example.com/")!)
         let sub = store.add(name: "Sub", url: URL(string: "https://example.com/bambuddy/")!)

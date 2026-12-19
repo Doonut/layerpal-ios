@@ -230,10 +230,9 @@ private struct ServerPage: Hashable {
 
 /// One server's printers in the merged farm, headed by the server's name and how it's doing.
 /// A server that's down, too old or turning the key down says so here; the others carry on.
-/// The heading opens the server's page.
+/// The heading opens the server's page; long-press it to move the server up or down.
 private struct ServerFarmSection<Content: View>: View {
     @ObservedObject var store: FarmStore
-    @EnvironmentObject private var servers: ServerList
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -241,13 +240,7 @@ private struct ServerFarmSection<Content: View>: View {
             if let id = store.serverID {
                 NavigationLink(value: ServerPage(id: id)) { heading }
                     .buttonStyle(.plain)
-                    .contextMenu {
-                        if servers.active?.id != id {
-                            Button { servers.setActive(id) } label: {
-                                Label("Show in queue, inventory and more", systemImage: "checkmark.circle")
-                            }
-                        }
-                    }
+                    .contextMenu { ServerMenuItems(serverID: id) }
             } else {
                 heading
             }
