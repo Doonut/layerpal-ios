@@ -52,6 +52,7 @@ struct FarmView: View {
                         } else if let only = hub.stores.first {
                             printerSections(for: only)
                         }
+                        AddServerFooter()
                     }
                 }
                 .padding(.horizontal)
@@ -242,6 +243,26 @@ private struct ServerFarmSection<Content: View>: View {
             ConnectionBanner().printerScope(store)
             if !store.connection.isBlocked { content }
         }
+    }
+}
+
+/// Below the farm: one tap to connect another Bambuddy server (also in Settings).
+private struct AddServerFooter: View {
+    @EnvironmentObject private var hub: FarmHub
+    @State private var adding = false
+
+    var body: some View {
+        Button { adding = true } label: {
+            Label(hub.isMultiServer ? "Add a server" : "Add another Bambuddy server", systemImage: "plus.circle")
+                .font(.subheadline.weight(.medium))
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 12)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.accentTeal)
+        .padding(.top, 8)
+        .accessibilityHint("Shows that server's printers here too")
+        .sheet(isPresented: $adding) { AddServerSheet() }
     }
 }
 
