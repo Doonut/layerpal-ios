@@ -28,10 +28,6 @@ struct SettingsView: View {
             notificationsSection
             aboutSection
         }
-        .safeAreaInset(edge: .bottom) {
-            Text("LayerPal \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
-                .font(.caption2).foregroundStyle(Color.textMuted).padding(.bottom, 6)
-        }
         .farmBackground()
         .navigationTitle("Settings")
         .scrollDismissesKeyboard(.interactively)
@@ -123,7 +119,12 @@ struct SettingsView: View {
         } header: {
             Text("About")
         } footer: {
-            Text("LayerPal is an independent app. It isn't affiliated with Bambuddy or Bambu Lab.")
+            // In the footer, not pinned to the screen: pinned, it rode up with the keyboard over the connect form.
+            VStack(alignment: .leading, spacing: 8) {
+                Text("LayerPal is an independent app. It isn't affiliated with Bambuddy or Bambu Lab.")
+                Text("LayerPal \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
+                    .font(.caption2).foregroundStyle(Color.textMuted)
+            }
         }
     }
 
