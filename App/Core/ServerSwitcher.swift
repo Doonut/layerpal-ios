@@ -50,6 +50,9 @@ private struct ServerSwitcherBar: ViewModifier {
     let visible: Bool
     @EnvironmentObject private var servers: ServerList
     @State private var barHeight: CGFloat = 0
+    /// How far that room raised the bar itself. It does when the stack holds the bar too (the iPad's detail
+    /// column), and the bar is moved back down by as much so it stays at the bottom.
+    @State private var lift: CGFloat = 0
 
     /// Space between the end of a list scrolled all the way down and the bar. Lists draw about 10 points
     /// past the end they report, so about 10 points show.
@@ -69,29 +72,45 @@ private struct ServerSwitcherBar: ViewModifier {
                                 .onAppear { barHeight = geometry.size.height }
                                 .onChange(of: geometry.size.height) { _, height in barHeight = height }
                         })
+                        .offset(y: lift)
                 }
             }
-            .background(StackBottomRoom(room: shown && barHeight > 0 ? barHeight + Self.gap : 0))
+            .background(StackBottomRoom(room: shown && barHeight > 0 ? barHeight + Self.gap : 0, lift: $lift))
     }
 }
 
-/// Adds `room` to the bottom safe area of the navigation stack it sits behind.
+/// Gives the navigation stack the bar sits over `room` more bottom safe area.
+///
+/// The room is set on the stack, never added to it: a page change or a server switch builds a new probe
+/// while the stack it found can stay (the iPad's detail column), and probes that each added their share
+/// stacked the room up page after page, pushing the bar higher every time. The stack records the room it
+/// holds and the probe that set it; a probe that goes away takes its room back.
 private struct StackBottomRoom: UIViewControllerRepresentable {
     let room: CGFloat
+    @Binding var lift: CGFloat
 
     func makeUIViewController(context: Context) -> Probe { Probe() }
 
     func updateUIViewController(_ probe: Probe, context: Context) {
         probe.room = room
+        let lift = $lift
+        probe.onLift = { value in
+            // Not during the view update that called this.
+            Task { @MainActor in if lift.wrappedValue != value { lift.wrappedValue = value } }
+        }
         probe.apply()
         // A stack rebuilt in this update (a server switch) is attached a moment later.
         Task { @MainActor in probe.apply() }
     }
 
+    static func dismantleUIViewController(_ probe: Probe, coordinator: ()) {
+        probe.release()
+    }
+
     final class Probe: UIViewController {
         var room: CGFloat = 0
+        var onLift: ((CGFloat) -> Void)?
         private weak var stack: UINavigationController?
-        private var applied: CGFloat = 0
 
         override func loadView() {
             view = UIView()
@@ -108,17 +127,29 @@ private struct StackBottomRoom: UIViewControllerRepresentable {
             apply()
         }
 
+        override func willMove(toParent parent: UIViewController?) {
+            super.willMove(toParent: parent)
+            // Leaving the hierarchy; if it comes back, the next layout pass applies the room again.
+            if parent == nil { release() }
+        }
+
         func apply() {
             let found = ownStack()
             if found !== stack {
-                stack?.additionalSafeAreaInsets.bottom -= applied
+                stack?.releaseServerBarRoom(by: self)
                 stack = found
-                applied = 0
             }
-            guard let stack, applied != room else { return }
-            // Only this bar's share changes; anything else in the stack's extra safe area stays.
-            stack.additionalSafeAreaInsets.bottom += room - applied
-            applied = room
+            guard let stack else {
+                onLift?(0)
+                return
+            }
+            stack.setServerBarRoom(room, by: self)
+            onLift?(view.isDescendant(of: stack.view) ? room : 0)
+        }
+
+        func release() {
+            stack?.releaseServerBarRoom(by: self)
+            stack = nil
         }
 
         /// The on-screen navigation controller this probe sits behind: of those under the same host, the one
@@ -142,6 +173,43 @@ private struct StackBottomRoom: UIViewControllerRepresentable {
             visit(host, depth: 0)
             return best?.nav ?? navigationController
         }
+    }
+}
+
+/// The server bar's room in a stack's extra bottom safe area, and the probe that set it.
+private final class ServerBarRoom {
+    var room: CGFloat = 0
+    weak var owner: AnyObject?
+}
+
+private enum ServerBarRoomKey {
+    static var key: UInt8 = 0
+}
+
+private extension UINavigationController {
+    private var serverBarRoom: ServerBarRoom {
+        if let record = objc_getAssociatedObject(self, &ServerBarRoomKey.key) as? ServerBarRoom { return record }
+        let record = ServerBarRoom()
+        objc_setAssociatedObject(self, &ServerBarRoomKey.key, record, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return record
+    }
+
+    /// Makes the bar's share of the extra bottom safe area `room`. Anything else in it stays.
+    func setServerBarRoom(_ room: CGFloat, by owner: AnyObject) {
+        let record = serverBarRoom
+        record.owner = owner
+        guard record.room != room else { return }
+        additionalSafeAreaInsets.bottom += room - record.room
+        record.room = room
+    }
+
+    /// Takes the bar's room back, unless another probe has set it since.
+    func releaseServerBarRoom(by owner: AnyObject) {
+        let record = serverBarRoom
+        guard record.owner === owner, record.room != 0 else { return }
+        additionalSafeAreaInsets.bottom -= record.room
+        record.room = 0
+        record.owner = nil
     }
 }
 
