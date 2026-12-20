@@ -184,7 +184,12 @@ struct APIClient {
     /// Creates this phone's own key so we never store the password. Bambuddy
     /// caps what a key can do at its owner's permissions, so asking for control
     /// on a viewer account just yields a read-only key.
-    func createAppKey(server: URL, bearer: String, deviceName: String, allowControl: Bool) async throws -> String {
+    ///
+    /// `allowCloud` lets the key use the account's Bambu Cloud sign-in (MakerWorld imports, cloud
+    /// presets). Bambuddy turns that off by default, and without it the server answers as if the
+    /// account had no sign-in. Servers older than the setting ignore it.
+    func createAppKey(server: URL, bearer: String, deviceName: String, allowControl: Bool,
+                      allowCloud: Bool = false) async throws -> String {
         struct Body: Encodable {
             let name: String
             let canReadStatus = true
@@ -195,11 +200,12 @@ struct APIClient {
             let canManageInventory: Bool
             let canManageLibrary: Bool
             let canManageProjects: Bool
+            let canAccessCloud: Bool
         }
         struct Result: Decodable { let key: String }
         let body = Body(name: "LayerPal – \(deviceName)", canControlPrinter: allowControl, canQueue: allowControl,
                         canManageMaintenance: allowControl, canManageArchives: allowControl, canManageInventory: allowControl,
-                        canManageLibrary: allowControl, canManageProjects: allowControl)
+                        canManageLibrary: allowControl, canManageProjects: allowControl, canAccessCloud: allowCloud)
         let result: Result = try await send("api-keys/", body: body, bearer: bearer, server: server)
         return result.key
     }

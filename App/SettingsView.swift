@@ -496,9 +496,10 @@ struct ServerConnectSections: View {
                 }
 
                 if let bearer {
+                    // The relay's read-only key below doesn't need the cloud; this one does for imports.
                     key = try await APIClient.shared.createAppKey(server: server, bearer: bearer,
                                                                   deviceName: UIDevice.current.name,
-                                                                  allowControl: allowControl)
+                                                                  allowControl: allowControl, allowCloud: true)
                     canInstall = true
                 }
                 password = ""
