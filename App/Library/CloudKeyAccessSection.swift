@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Shown instead of "no Bambu Cloud sign-in" when the real reason is this app's key: Bambuddy only
-/// shares the account's sign-in with keys that have cloud access, and keys made by older builds of
-/// the app don't. Changing a key needs an admin session, so the screen adds `.adminActions(runner)`
+/// shares the account's sign-in with keys that have cloud access, and the app makes its key without
+/// it. Changing a key needs an admin session, so the screen adds `.adminActions(runner)`
 /// for the sign-in sheet; `onAllowed` runs once the key has cloud access, to load the screen again.
 struct CloudKeyAccessSection: View {
     @ObservedObject var runner: AdminActionRunner
