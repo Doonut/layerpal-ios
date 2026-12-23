@@ -144,8 +144,9 @@ struct ServerStore {
         nonmutating set { defaults.set(newValue?.uuidString, forKey: Self.legacyHookKey) }
     }
 
-    /// The server migrated from the single-server app, until the relay has filed that app's poll entry,
-    /// printers and key-less webhook under it.
+    /// The server that the relay's entry from before servers had keys belongs to (the one migrated from the
+    /// single-server app, or the one an older relay was given), until the relay has filed the entry, its
+    /// printers and its key-less webhook under it.
     var relayAdoptionServerID: UUID? {
         get { defaults.string(forKey: Self.relayAdoptKey).flatMap(UUID.init(uuidString:)) }
         nonmutating set { defaults.set(newValue?.uuidString, forKey: Self.relayAdoptKey) }

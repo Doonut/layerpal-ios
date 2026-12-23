@@ -18,6 +18,8 @@ final class PushManager: ObservableObject {
     @Published private(set) var lastError: String?
     /// Relay checks this phone's Bambuddy every minute for the Lock Screen card.
     @Published private(set) var relayPolling = false
+    /// The servers the relay said it checks when this phone last registered; nil from older relays.
+    private var polledServers: [String]?
 
     /// A printer to open: its name, and the key of the server that sent the event (nil from older relays).
     struct PrinterTarget: Equatable {
@@ -73,7 +75,9 @@ final class PushManager: ObservableObject {
             relayReady = registration.pushReady
             relayPolling = registration.polling ?? false
             webhookURL = ServerConfig.webhookURL
-            let original = await adoptOriginalServerIfNeeded()
+            polledServers = registration.polledServers
+            let original = await relayServers.adoptOriginalServer()
+            await relayServers.removeForgottenServers()
             await provideReadOnlyKeysIfPossible(polled: registration.polledServers, original: original)
             lastError = registration.pushReady ? nil : "The push relay isn't set up for this build type yet."
             for activity in PrintsActivity.activities {
@@ -95,20 +99,9 @@ final class PushManager: ObservableObject {
         return await syncWithRelay()
     }
 
-    /// An upgraded single-server install: once, have the relay file what it holds for this phone under
-    /// the migrated server. Kept for next time only when the relay couldn't be reached. Returns that server.
-    private func adoptOriginalServerIfNeeded() async -> UUID? {
-        let store = ServerStore.current
-        guard let id = store.relayAdoptionServerID else { return nil }
-        guard let profile = store.profile(id) else { store.relayAdoptionServerID = nil; return nil }
-        do {
-            try await RelayClient.shared.adoptOriginalServer(as: profile)
-            store.relayAdoptionServerID = nil
-        } catch APIError.http(let code, _) where code != 0 {
-            // The relay answered (for example without polling set up): nothing to retry.
-            store.relayAdoptionServerID = nil
-        } catch {}
-        return id
+    /// Tells the relay which servers to check, as far as the relay that last answered can be told.
+    var relayServers: RelayServerSync {
+        RelayServerSync(store: .current, relay: RelayClient.shared, polled: polledServers)
     }
 
     /// The relay needs a read-only key to check each Bambuddy server. Connecting a server creates a
@@ -126,9 +119,9 @@ final class PushManager: ObservableObject {
             if farm.authEnabled {
                 guard let key = store.apiKey(for: server.id), !farm.permissions.isEmpty,
                       !farm.permissions.contains("printers:control"), !farm.permissions.contains("queue:create") else { continue }
-                guard (try? await RelayClient.shared.setPollCredentials(for: server, apiKey: key)) != nil else { continue }
+                guard await relayServers.setPollCredentials(for: server, apiKey: key) else { continue }
             } else {
-                guard (try? await RelayClient.shared.setPollCredentials(for: server, apiKey: RelayClient.noAuth)) != nil else { continue }
+                guard await relayServers.setPollCredentials(for: server, apiKey: RelayClient.noAuth) else { continue }
             }
             relayPolling = true
         }
