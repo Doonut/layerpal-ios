@@ -272,7 +272,7 @@ struct ServerDetailView: View {
         Task {
             // Best effort while the key still exists: the key may not be allowed to edit notifications.
             if let webhook { try? await client.removeWebhook(webhookURL: webhook, deviceName: UIDevice.current.name) }
-            try? await RelayClient.shared.removePollCredentials(for: server)
+            await PushManager.shared.relayServers.remove(server)
             servers.remove(server.id)
             onChanged()
         }
@@ -523,12 +523,14 @@ struct ServerConnectSections: View {
                     // This phone's provider now posts to the URL that names this server.
                     if store.legacyWebhookServerID == profile.id { store.legacyWebhookServerID = nil }
                     // A separate read-only key lets the relay keep the Lock Screen card current.
-                    if let bearer {
+                    if !push.relayServers.canCheck(profile) {
+                        // An older relay, already checking another server: don't make a key nothing uses.
+                    } else if let bearer {
                         let relayKey = try await APIClient.shared.createAppKey(
                             server: server, bearer: bearer, deviceName: "relay · " + UIDevice.current.name, allowControl: false)
-                        try? await RelayClient.shared.setPollCredentials(for: profile, apiKey: relayKey)
+                        await push.relayServers.setPollCredentials(for: profile, apiKey: relayKey)
                     } else {
-                        try? await RelayClient.shared.setPollCredentials(for: profile, apiKey: RelayClient.noAuth)
+                        await push.relayServers.setPollCredentials(for: profile, apiKey: RelayClient.noAuth)
                     }
                     message = "All set. \(printers.count) printer\(printers.count == 1 ? "" : "s") found, notifications on."
                 } else {
